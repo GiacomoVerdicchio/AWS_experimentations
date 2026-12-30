@@ -10,7 +10,7 @@ public class HelloController {
 
 	@GetMapping("/hello")
 	public String hello() {
-		log.info("Hello World! Now let's see if the pipe starts. Again");
+		log.info("Hello World! I'm working in AWS.");
 		return "Hello, World!";
 	}
 

@@ -4,9 +4,10 @@ AS IS
 -is correclty setuped for github Actions (even if there's no runner available)
 -understand github Actions failure issue and solved
 -configure the auto upload pipe that allow to auto-compile and deploy the new app
-
-TODO
 -add all the real BE
 -add the AWS RDS db
+
+TODO
+-add the local postgre db
 -add the authentication to the BE
 -add a trafficLimiter

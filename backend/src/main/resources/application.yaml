@@ -1,6 +1,6 @@
 spring:
   application:
     name: task_flow_example
-    
+
 server:
-  port: ${PORT:8080}
+  port: ${PORT:5000}

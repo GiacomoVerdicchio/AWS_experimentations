@@ -125,29 +125,14 @@ jobs:
         with:
           name: beanstalk-deployment-package
 
-      #2. Print all to debug
-      - name: Print OIDC claims (temporary debug)
-        shell: bash
-        run: |
-          RESPONSE=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com")
-          TOKEN=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['value'])")
-          echo "$TOKEN" | cut -d '.' -f 2 | python3 -c "
-          import sys, base64, json
-          s = sys.stdin.read().strip()
-          s += '=' * (-len(s) % 4)
-          claims = json.loads(base64.urlsafe_b64decode(s))
-          for k in ('iss', 'aud', 'sub', 'ref', 'repository'):
-              print(f'{k} = {claims.get(k)}')
-          "
-      # 3. Authenticate with AWS using OIDC
+      # 2. Authenticate with AWS using OIDC
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: ${{ env.AWS_REGION }}
 
-      # 4. Deploy to Elastic Beanstalk
+      # 3. Deploy to Elastic Beanstalk
       - name: Deploy to Elastic Beanstalk
         uses: aws-actions/aws-elasticbeanstalk-deploy@v1
         with:

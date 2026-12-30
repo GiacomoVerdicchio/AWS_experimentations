@@ -10,12 +10,13 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:validate}
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:none}
     show-sql: false
     open-in-view: false
     properties:
       hibernate:
         format_sql: true
+        default_schema: springboot
 
 server:
   # this is a custom port. It needs to match also the port specified in the AWS EB.

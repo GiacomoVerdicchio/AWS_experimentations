@@ -3,7 +3,7 @@ name: CI-CD config
 on:
   push:
     branches:
-      - svil
+      - env/svil
     paths:
       - 'backend/**'        # only run when backend code changes
 

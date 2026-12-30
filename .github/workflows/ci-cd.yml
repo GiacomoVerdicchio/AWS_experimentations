@@ -1,68 +1,94 @@
-name: CI-CD config
+name: CI-CD task
 
 on:
   push:
     branches:
-      - env/svil
-    paths:
-      - 'backend/**'        # only run when backend code changes
+      - 'env/svil'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-south-1
+  EB_APPLICATION_NAME: springboot-app
+  EB_ENVIRONMENT_NAME: springboot-dev-env
 
 jobs:
-  # ---------------- CI PART ----------------
-  ci:
-    name: Test and verify
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21 (Corretto)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'corretto'
-          java-version: '21'
-          cache: 'maven'
-
-      - name: Run tests and verify build
-        run: mvn -B clean verify
-
-  # ---------------- CD PART ----------------
   deploy:
-    name: Deploy to Elastic Beanstalk
+    name: Build and Deploy
     runs-on: ubuntu-latest
-    needs: ci   # <-- deploy ONLY runs if the ci job succeeds
-    # Run deploy only for pushes to main, never for pull requests
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    defaults:
-      run:
-        working-directory: backend
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
 
-      - name: Set up JDK 21 (Corretto)
+    steps:
+
+      # 1. Download repository
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # 2. Install Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'corretto'
+          distribution: corretto
           java-version: '21'
-          cache: 'maven'
+          cache: maven
 
-      - name: Build JAR (tests already passed in CI)
-        run: mvn -B clean package -DskipTests
+      # 3. Build Spring Boot backend
+      - name: Build backend
+        working-directory: backend
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B clean verify
 
-      - name: Rename artifact for deployment
-        run: cp target/*.jar target/app.jar
+      # 4. Prepare Elastic Beanstalk package
+      - name: Prepare deployment package
+        shell: bash
+        run: |
+          set -euo pipefail
 
-      - name: Deploy to Elastic Beanstalk
-        uses: einaregilsson/beanstalk-deploy@v22
+          JAR_PATH=$(find backend/target \
+            -maxdepth 1 \
+            -type f \
+            -name '*.jar' \
+            ! -name '*-original.jar' \
+            ! -name '*-sources.jar' \
+            ! -name '*-javadoc.jar' \
+            | head -n 1)
+
+          if [ -z "$JAR_PATH" ]; then
+            echo "Executable JAR not found!"
+            exit 1
+          fi
+
+          mkdir -p eb-package
+
+          cp "$JAR_PATH" eb-package/application.jar
+
+          echo "web: java -jar application.jar" \
+            > eb-package/Procfile
+
+          cd eb-package
+          zip -r ../deployment.zip .
+
+      # 5. Authenticate with AWS through OIDC
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws_access_key: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws_secret_key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          application_name: springboot-app
-          environment_name: springboot-dev-env
-          version_label: ${{ github.sha }}
-          region: ${{ secrets.AWS_REGION }}
-          deployment_package: backend/target/app.jar
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # 6. Deploy to Elastic Beanstalk
+      - name: Deploy to Elastic Beanstalk
+        uses: aws-actions/aws-elasticbeanstalk-deploy@v1
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          application-name: ${{ env.EB_APPLICATION_NAME }}
+          environment-name: ${{ env.EB_ENVIRONMENT_NAME }}
+          deployment-package-path: deployment.zip
+          create-application-if-not-exists: false
+          create-environment-if-not-exists: false
+          wait-for-deployment: true
+          wait-for-environment-recovery: true

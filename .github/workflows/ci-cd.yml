@@ -4,10 +4,17 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'backend/**'        # only run when backend code changes
 
 jobs:
-  deploy:
+  # ---------------- CI PART ----------------
+  ci:
+    name: Test and verify
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -19,8 +26,32 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
-      - name: Build JAR with Maven
-        run: mvn -B package
+      - name: Run tests and verify build
+        run: mvn -B clean verify
+
+  # ---------------- CD PART ----------------
+  deploy:
+    name: Deploy to Elastic Beanstalk
+    runs-on: ubuntu-latest
+    needs: ci   # <-- deploy ONLY runs if the ci job succeeds
+    # Run deploy only for pushes to main, never for pull requests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Corretto)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'corretto'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: Build JAR (tests already passed in CI)
+        run: mvn -B clean package -DskipTests
 
       - name: Rename artifact for deployment
         run: cp target/*.jar target/app.jar
@@ -34,4 +65,4 @@ jobs:
           environment_name: TaskflowExample-env
           version_label: ${{ github.sha }}
           region: ${{ secrets.AWS_REGION }}
-          deployment_package: target/app.jar
+          deployment_package: backend/target/app.jar

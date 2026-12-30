@@ -1,6 +1,6 @@
 spring:
   application:
-    name: AWS_experimentations
+    name: task_flow_example
   autoconfigure:
     exclude:
       - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration

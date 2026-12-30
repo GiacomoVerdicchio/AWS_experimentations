@@ -6,8 +6,12 @@ AS IS
 -configure the auto upload pipe that allow to auto-compile and deploy the new app
 -add all the real BE
 -add the AWS RDS db
+-add the local postgre db
+-add connection of the local db in dbeaver
+-created all the bruno collection to query the BE
+-veirified both local and cloud endpoints
+-downloaded the aws session manager plugin to create private connection to the db
 
 TODO
--add the local postgre db
 -add the authentication to the BE
 -add a trafficLimiter

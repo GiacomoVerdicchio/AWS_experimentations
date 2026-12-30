@@ -2,10 +2,10 @@ AS IS
 -this app correctly expose a /hello API
 -is correctly deployed (uploading the jar file) to beanstalk
 -is correclty setuped for github Actions (even if there's no runner available)
+-understand github Actions failure issue and solved
+-configure the auto upload pipe that allow to auto-compile and deploy the new app
 
 TODO
--understand github Actions failure issue
--configure the auto upload pipe that allow to auto-compile and deploy the new app
 -add all the real BE
 -add the AWS RDS db
 -add the authentication to the BE

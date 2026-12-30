@@ -3,4 +3,6 @@ spring:
     name: task_flow_example
 
 server:
-  port: ${PORT:5000}
+  #this is a custom port. It needs to match also the port specified in the AWS EB.
+  #In particular, is available at the env configurations tab, under env details, click modify and find the key-value env pair
+  port: ${PORT:5002}

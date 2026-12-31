@@ -1,0 +1,98 @@
+<section class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Workspace</p>
+      <h1>Projects</h1>
+      <p class="muted">Create and manage the projects that contain your tasks.</p>
+    </div>
+    <button class="btn" type="button" (click)="load()" [disabled]="loading">{{ loading ? 'Refreshing...' : 'Refresh' }}</button>
+  </div>
+
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+  <div *ngIf="success" class="alert alert-success">{{ success }}</div>
+
+  <div class="layout">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>{{ editingId == null ? 'New project' : 'Edit project #' + editingId }}</h2>
+        <p class="muted">{{ editingId == null ? 'Add a new project.' : 'Update the selected project.' }}</p>
+      </div>
+
+      <form class="form" (ngSubmit)="submit()">
+        <label class="field">
+          <span>Name *</span>
+          <input
+            class="input"
+            type="text"
+            name="name"
+            [(ngModel)]="form.name"
+            maxlength="120"
+            placeholder="e.g. TaskFlow MVP"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Description</span>
+          <textarea
+            class="input textarea"
+            name="description"
+            [(ngModel)]="form.description"
+            rows="4"
+            maxlength="1000"
+            placeholder="Optional project description"
+          ></textarea>
+        </label>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" [disabled]="saving">
+            {{ saving ? 'Saving...' : (editingId == null ? 'Create project' : 'Update project') }}
+          </button>
+          <button class="btn" type="button" *ngIf="editingId != null" (click)="cancelEdit()" [disabled]="saving">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header row">
+        <div>
+          <h2>Project list</h2>
+          <p class="muted">{{ projects.length }} project(s)</p>
+        </div>
+      </div>
+
+      <div *ngIf="loading" class="empty">Loading projects...</div>
+      <div *ngIf="!loading && projects.length === 0" class="empty">No projects yet. Create the first one.</div>
+
+      <div class="table-wrap" *ngIf="!loading && projects.length > 0">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Description</th>
+              <th>Updated</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let project of projects; trackBy: trackById">
+              <td class="mono">#{{ project.id }}</td>
+              <td class="name-cell">{{ project.name }}</td>
+              <td class="desc-cell">{{ project.description || '—' }}</td>
+              <td>{{ project.updatedAt ? (project.updatedAt | date:'medium') : '—' }}</td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button class="btn btn-small" type="button" (click)="edit(project)">Edit</button>
+                  <button class="btn btn-small btn-danger" type="button" (click)="remove(project)">Delete</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</section>

@@ -1,0 +1,200 @@
+<section class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Workspace</p>
+      <h1>Tasks</h1>
+      <p class="muted">Create, edit, filter, and track tasks across your projects.</p>
+    </div>
+    <button class="btn" type="button" (click)="loadTasks()" [disabled]="loading">
+      {{ loading ? 'Refreshing...' : 'Refresh' }}
+    </button>
+  </div>
+
+  <div *ngIf="error" class="alert alert-error">{{ error }}</div>
+  <div *ngIf="success" class="alert alert-success">{{ success }}</div>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2>Filters</h2>
+      <p class="muted">Filter by project, status, priority, or due-date range.</p>
+    </div>
+
+    <div class="filters-grid">
+      <label class="field">
+        <span>Project</span>
+        <select class="input" [(ngModel)]="filters.projectId" name="filterProjectId">
+          <option value="">All projects</option>
+          <option *ngFor="let project of projects" [value]="project.id">
+            {{ project.name }} (#{{ project.id }})
+          </option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Status</span>
+        <select class="input" [(ngModel)]="filters.status" name="filterStatus">
+          <option value="">All statuses</option>
+          <option *ngFor="let status of statuses" [value]="status">{{ statusLabel(status) }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Priority</span>
+        <select class="input" [(ngModel)]="filters.priority" name="filterPriority">
+          <option value="">All priorities</option>
+          <option *ngFor="let priority of priorities" [value]="priority">{{ priorityLabel(priority) }}</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Due after</span>
+        <input class="input" type="date" [(ngModel)]="filters.dueAfter" name="filterDueAfter" />
+      </label>
+
+      <label class="field">
+        <span>Due before</span>
+        <input class="input" type="date" [(ngModel)]="filters.dueBefore" name="filterDueBefore" />
+      </label>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="button" (click)="applyFilters()" [disabled]="loading">Apply filters</button>
+      <button class="btn" type="button" (click)="clearFilters()" [disabled]="loading">Clear</button>
+    </div>
+  </section>
+
+  <div class="layout">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>{{ editingId == null ? 'New task' : 'Edit task #' + editingId }}</h2>
+        <p class="muted">{{ editingId == null ? 'Create a new task for a project.' : 'Update the selected task.' }}</p>
+      </div>
+
+      <form class="form" (ngSubmit)="submit()">
+        <label class="field">
+          <span>Project *</span>
+          <select class="input" [(ngModel)]="form.projectId" name="projectId" required>
+            <option value="">Select a project</option>
+            <option *ngFor="let project of projects" [value]="project.id">
+              {{ project.name }} (#{{ project.id }})
+            </option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Title *</span>
+          <input
+            class="input"
+            type="text"
+            name="title"
+            [(ngModel)]="form.title"
+            maxlength="160"
+            placeholder="e.g. Set up backend"
+            required
+          />
+        </label>
+
+        <label class="field">
+          <span>Description</span>
+          <textarea
+            class="input textarea"
+            name="description"
+            [(ngModel)]="form.description"
+            rows="4"
+            maxlength="2000"
+            placeholder="Optional task description"
+          ></textarea>
+        </label>
+
+        <div class="form-row">
+          <label class="field">
+            <span>Status</span>
+            <select class="input" [(ngModel)]="form.status" name="status">
+              <option *ngFor="let status of statuses" [value]="status">{{ statusLabel(status) }}</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Priority</span>
+            <select class="input" [(ngModel)]="form.priority" name="priority">
+              <option *ngFor="let priority of priorities" [value]="priority">{{ priorityLabel(priority) }}</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Due date</span>
+          <input class="input" type="date" [(ngModel)]="form.dueDate" name="dueDate" />
+        </label>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit" [disabled]="saving">
+            {{ saving ? 'Saving...' : (editingId == null ? 'Create task' : 'Update task') }}
+          </button>
+          <button class="btn" type="button" *ngIf="editingId != null" (click)="cancelEdit()" [disabled]="saving">
+            Cancel
+          </button>
+        </div>
+
+        <p class="muted help-text" *ngIf="projects.length === 0">
+          No projects found. Create a project first in the Projects page.
+        </p>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header row">
+        <div>
+          <h2>Task list</h2>
+          <p class="muted">{{ tasks.length }} task(s)</p>
+        </div>
+      </div>
+
+      <div *ngIf="loading" class="empty">Loading tasks...</div>
+      <div *ngIf="!loading && tasks.length === 0" class="empty">No tasks found.</div>
+
+      <div class="table-wrap" *ngIf="!loading && tasks.length > 0">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Title</th>
+              <th>Project</th>
+              <th>Status</th>
+              <th>Priority</th>
+              <th>Due date</th>
+              <th class="actions-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let task of tasks; trackBy: trackById">
+              <td class="mono">#{{ task.id }}</td>
+              <td class="title-cell">
+                <div class="title-main">{{ task.title }}</div>
+                <div class="title-desc" *ngIf="task.description">{{ task.description }}</div>
+              </td>
+              <td>{{ task.projectName || projectName(task.projectId) }}</td>
+              <td>
+                <span class="badge" [class.badge-todo]="task.status === 'TODO'" [class.badge-progress]="task.status === 'IN_PROGRESS'" [class.badge-done]="task.status === 'DONE'">
+                  {{ statusLabel(task.status) }}
+                </span>
+              </td>
+              <td>
+                <span class="badge priority" [class.priority-low]="task.priority === 'LOW'" [class.priority-medium]="task.priority === 'MEDIUM'" [class.priority-high]="task.priority === 'HIGH'">
+                  {{ priorityLabel(task.priority) }}
+                </span>
+              </td>
+              <td>{{ task.dueDate || '—' }}</td>
+              <td class="actions-col">
+                <div class="row-actions">
+                  <button class="btn btn-small" type="button" (click)="edit(task)">Edit</button>
+                  <button class="btn btn-small btn-danger" type="button" (click)="remove(task)">Delete</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</section>

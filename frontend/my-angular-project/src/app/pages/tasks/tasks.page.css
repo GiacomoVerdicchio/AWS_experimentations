@@ -1,0 +1,65 @@
+.page { display: flex; flex-direction: column; gap: 1.25rem; }
+.page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.eyebrow { margin: 0 0 0.25rem; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6b7280; }
+h1 { margin: 0; font-size: 1.9rem; line-height: 1.2; color: #111827; }
+h2 { margin: 0; font-size: 1.05rem; color: #111827; }
+.muted { color: #6b7280; margin: 0.25rem 0 0; }
+
+.layout { display: grid; grid-template-columns: minmax(300px, 430px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 1rem 1.1rem; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+.panel-header { margin-bottom: 1rem; }
+.panel-header.row { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; }
+
+.filters-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.85rem; }
+.form { display: flex; flex-direction: column; gap: 0.9rem; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
+.field { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.field span { font-size: 0.88rem; color: #374151; font-weight: 500; }
+.input { width: 100%; padding: 0.7rem 0.8rem; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; color: #111827; background: #fff; box-sizing: border-box; min-width: 0; }
+.input:focus { outline: 2px solid #dbeafe; border-color: #93c5fd; }
+.textarea { resize: vertical; min-height: 100px; }
+.form-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; padding-top: 0.25rem; }
+.help-text { margin-top: 0.25rem; font-size: 0.85rem; }
+
+.table-wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.table th, .table td { padding: 0.75rem 0.6rem; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: top; }
+.table th { color: #6b7280; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.title-cell { min-width: 220px; }
+.title-main { font-weight: 500; color: #111827; }
+.title-desc { color: #6b7280; font-size: 0.83rem; margin-top: 0.2rem; white-space: pre-wrap; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: #6b7280; font-size: 0.85rem; white-space: nowrap; }
+.actions-col { width: 1%; white-space: nowrap; }
+.row-actions { display: flex; gap: 0.45rem; }
+.empty { padding: 1rem 0.25rem; color: #6b7280; }
+
+.badge { display: inline-flex; align-items: center; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+.badge-todo { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+.badge-progress { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.badge-done { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.priority-low { background: #f8fafc; color: #475569; border-color: #e2e8f0; }
+.priority-medium { background: #fff7ed; color: #c2410c; border-color: #fed7aa; }
+.priority-high { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+.btn { border: 1px solid #d1d5db; background: #fff; color: #111827; padding: 0.6rem 0.9rem; border-radius: 10px; font: inherit; font-size: 0.9rem; cursor: pointer; }
+.btn:hover:not(:disabled) { background: #f9fafb; }
+.btn:disabled { opacity: 0.7; cursor: default; }
+.btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+.btn-small { padding: 0.4rem 0.65rem; font-size: 0.82rem; }
+.btn-danger { color: #b91c1c; border-color: #fecaca; background: #fff; }
+.btn-danger:hover:not(:disabled) { background: #fef2f2; }
+
+.alert { padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid transparent; }
+.alert-error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.alert-success { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+
+@media (max-width: 1200px) {
+  .filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .filters-grid, .form-row { grid-template-columns: 1fr; }
+}

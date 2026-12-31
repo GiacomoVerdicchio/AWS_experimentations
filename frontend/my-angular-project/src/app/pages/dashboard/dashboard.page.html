@@ -1,0 +1,107 @@
+<section class="page">
+  <div class="page-header">
+    <div>
+      <p class="eyebrow">Overview</p>
+      <h1>Dashboard</h1>
+      <p class="muted">Quick view of your projects and task progress.</p>
+    </div>
+    <button class="btn" type="button" (click)="load()" [disabled]="loading">
+      {{ loading ? 'Refreshing...' : 'Refresh' }}
+    </button>
+  </div>
+
+  <div *ngIf="error" class="alert alert-error">
+    <strong>Could not load dashboard.</strong>
+    <span>{{ error }}</span>
+  </div>
+
+  <div class="cards" *ngIf="dashboard; else dashboardState">
+    <article class="card">
+      <p class="card-label">Projects</p>
+      <p class="card-value">{{ dashboard.projectCount }}</p>
+      <a class="card-link" routerLink="/projects">Manage projects</a>
+    </article>
+
+    <article class="card">
+      <p class="card-label">Total tasks</p>
+      <p class="card-value">{{ dashboard.taskCount }}</p>
+      <a class="card-link" routerLink="/tasks">Manage tasks</a>
+    </article>
+
+    <article class="card">
+      <p class="card-label">In progress</p>
+      <p class="card-value">{{ dashboard.inProgressTasks }}</p>
+      <p class="card-meta">Tasks currently being worked on</p>
+    </article>
+
+    <article class="card">
+      <p class="card-label">Completed</p>
+      <p class="card-value">{{ dashboard.completedTasks }}</p>
+      <p class="card-meta">Tasks marked as done</p>
+    </article>
+  </div>
+
+  <ng-template #dashboardState>
+    <div class="panel state-panel">
+      <p *ngIf="loading" class="muted">Loading dashboard...</p>
+      <p *ngIf="!loading && !error" class="muted">No dashboard data yet.</p>
+      <p *ngIf="!loading && error" class="muted">Dashboard data is unavailable.</p>
+    </div>
+  </ng-template>
+
+  <div class="grid-2">
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Tasks by status</h2>
+        <p class="muted">Current distribution</p>
+      </div>
+
+      <div class="status-list" *ngIf="dashboard; else noStatusData">
+        <div class="status-row" *ngFor="let item of dashboard.tasksByStatus">
+          <div class="status-row-top">
+            <span class="status-name">{{ statusLabel(item.status) }}</span>
+            <span class="status-count">{{ item.count }}</span>
+          </div>
+          <div class="bar-track">
+            <div
+              class="bar-fill"
+              [style.width.%]="dashboard.taskCount ? (item.count / dashboard.taskCount) * 100 : 0"
+              [class.todo]="item.status === 'TODO'"
+              [class.progress]="item.status === 'IN_PROGRESS'"
+              [class.done]="item.status === 'DONE'"
+            ></div>
+          </div>
+        </div>
+      </div>
+      <ng-template #noStatusData>
+        <p class="muted">Status breakdown will appear here once data is loaded.</p>
+      </ng-template>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Quick actions</h2>
+        <p class="muted">Common next steps</p>
+      </div>
+
+      <div class="actions-list">
+        <a class="action-item" routerLink="/projects">
+          <span class="action-title">Create or update projects</span>
+          <span class="action-desc">Set up the containers for your work.</span>
+        </a>
+        <a class="action-item" routerLink="/tasks">
+          <span class="action-title">Create or update tasks</span>
+          <span class="action-desc">Track progress, priorities, and due dates.</span>
+        </a>
+      </div>
+
+      <div class="summary-box" *ngIf="dashboard">
+        <p class="summary-title">Snapshot</p>
+        <p class="muted">
+          {{ statusCount('TODO') }} to do, {{ statusCount('IN_PROGRESS') }} in progress,
+          {{ statusCount('DONE') }} done.
+        </p>
+      </div>
+    </section>
+  </div>
+</section>

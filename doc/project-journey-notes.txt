@@ -1,0 +1,364 @@
+TASKFLOW / AWS EXPERIMENTATIONS - PROJECT JOURNEY NOTES
+======================================================
+Purpose
+-------
+Chronological notepad of the full journey: what was created/configured, issues encountered, fixes applied, and commands executed.
+Pedagogical goal: give a clear picture of the tasks required to build and run this architecture (local + AWS).
+
+Sources
+-------
+- This project workspace/session (implementation, debugging, deployment fixes).
+- ChatGPT guide followed during setup (shared link): https://chatgpt.com/share/6b35a22e-c784-83ed-a9a1-232008195805
+  NOTE: the shared ChatGPT page exposes the setup prompts/topics but not the full assistant response text. Therefore this file combines:
+  (1) confirmed project facts (from repo files, command outputs, logs, and what was actually configured/fixed),
+  (2) the guide decisions visible in the shared prompts,
+  (3) a detailed reference configuration blueprint (labeled as "recommended/reference") for the AWS console setup steps implied by that guide.
+
+Important security note
+-----------------------
+- Do NOT commit real credentials/tokens/passwords. Use GitHub Actions Secrets, AWS IAM roles (OIDC), and local env files excluded from git.
+- This repo currently contains backend/credential.env with local values (and format issues were found). Treat it as sensitive and fix before committing.
+
+
+PHASE 0 - ARCHITECTURE PLAN (ChatGPT guide followed)
+----------------------------------------------------
+Goal (from guide prompts)
+- Configure from scratch a simple AWS Elastic Beanstalk app.
+- Existing assets: AWS account + GitHub repo with code (https://github.com/GiacomoVerdicchio/AWS_experimentations/).
+- App profile: Java Spring Boot backend template (no DB at first), to learn AWS architecture.
+
+Guide decisions / setup direction (visible from shared chat)
+- Elastic Beanstalk environment: single instance.
+- Networking: custom VPC.
+- CI/CD: GitHub Actions (deploy from GitHub Actions, not EB direct GitHub link).
+- Branch to deploy: env/svil (not main).
+- Workflow structure requested: 2 jobs (CI job + CD job).
+- Versioning requested: incremental version label for package uploaded/deployed to S3/EB.
+- Next step in guide: integrate PostgreSQL (AWS RDS), configured via env vars so it works both locally and in cloud, with low-cost choices.
+
+What this means in practice (tasks checklist)
+1. Create AWS base/network resources (custom VPC, subnets, route tables, IGW, security groups).
+2. Create RDS subnet group (private subnets, 2 AZs) and RDS PostgreSQL (private, low-cost).
+3. Create Elastic Beanstalk application + environment (single instance, Java platform, custom VPC, port/env vars).
+4. Configure security groups so EB can reach RDS on 5432 (and you can administer RDS via SSM tunnel/bastion).
+5. Create IAM role for GitHub Actions OIDC and restrict trust policy to repo/branch.
+6. Create GitHub Actions workflow (build/test, package, deploy to EB) on env/svil.
+7. Add local DB (Docker) + same app env-var config for parity local/cloud.
+8. Create DB schema manually (SQL scripts), not Hibernate auto-DDL.
+
+
+PHASE 1 - DETAILED AWS SETUP CONFIGURATIONS (THE PAINFUL PART)
+---------------------------------------------------------------
+This section is the detailed "how to configure it" reference.
+Legend:
+- [CONFIRMED] = confirmed by repo files / command outputs / logs in this project.
+- [RECOMMENDED/REFERENCE] = guide-aligned blueprint/example to use in AWS console when the exact chosen value was not visible in the shared chat.
+
+1) Global / account / region
+- [CONFIRMED] AWS region used: eu-south-1 (Milan).
+- [CONFIRMED] GitHub repo: https://github.com/GiacomoVerdicchio/AWS_experimentations/
+- [CONFIRMED] Deployment branch: env/svil
+- [RECOMMENDED/REFERENCE] Keep all resources (VPC, EB, RDS, SGs) in the same region (eu-south-1) to avoid cross-region networking/cost issues.
+
+2) Custom VPC configuration (network foundation)
+   Goal: custom VPC, EB app reachable as needed, RDS private (not exposed), low cost.
+
+   2.1 VPC
+   - [RECOMMENDED/REFERENCE] VPC name: taskflow-vpc
+   - [RECOMMENDED/REFERENCE] IPv4 CIDR: 10.20.0.0/16 (enough private IP space; easy to subnet)
+   - [RECOMMENDED/REFERENCE] DNS resolution: Enabled
+   - [RECOMMENDED/REFERENCE] DNS hostnames: Enabled
+   - [CONFIRMED] Evidence consistent with this CIDR style: EB EC2 private IP observed as 10.20.1.210 (from logs: ip-10-20-1-210).
+
+   2.2 Subnets (minimum 4 subnets; RDS subnet group needs 2 AZs)
+   - [RECOMMENDED/REFERENCE] Public Subnet A (EB/app)
+     Name: taskflow-public-a
+     AZ: eu-south-1a
+     CIDR: 10.20.1.0/24
+     Auto-assign public IPv4: ENABLED (if EB instance is placed here without load balancer)
+   - [RECOMMENDED/REFERENCE] Public Subnet B (second AZ / future expansion)
+     Name: taskflow-public-b
+     AZ: eu-south-1b
+     CIDR: 10.20.2.0/24
+     Auto-assign public IPv4: ENABLED
+   - [RECOMMENDED/REFERENCE] Private Subnet A (RDS)
+     Name: taskflow-private-a
+     AZ: eu-south-1a
+     CIDR: 10.20.11.0/24
+     Auto-assign public IPv4: DISABLED
+   - [RECOMMENDED/REFERENCE] Private Subnet B (RDS)
+     Name: taskflow-private-b
+     AZ: eu-south-1b
+     CIDR: 10.20.12.0/24
+     Auto-assign public IPv4: DISABLED
+
+   Why 2 private subnets?
+   - RDS DB Subnet Group requires subnets in at least 2 AZs (even for a Single-AZ DB instance).
+
+   2.3 Internet Gateway (IGW)
+   - [RECOMMENDED/REFERENCE] Create IGW: taskflow-igw
+   - Attach IGW to taskflow-vpc.
+
+   2.4 Route tables
+   - [RECOMMENDED/REFERENCE] Public Route Table: taskflow-public-rt
+     Routes:
+       - 10.20.0.0/16 -> local
+       - 0.0.0.0/0    -> taskflow-igw
+     Associations: taskflow-public-a, taskflow-public-b
+
+   - [RECOMMENDED/REFERENCE] Private Route Table: taskflow-private-rt
+     Routes:
+       - 10.20.0.0/16 -> local
+       (NO 0.0.0.0/0 route to IGW)
+     Associations: taskflow-private-a, taskflow-private-b
+
+   2.5 NAT Gateway (cost-sensitive choice)
+   - [RECOMMENDED/REFERENCE] For low cost: NO NAT Gateway.
+   - Consequence: resources in private subnets have no outbound internet.
+   - This is fine for RDS (RDS does not need internet for this app).
+   - For EB on a public subnet with public IP, outbound internet works via IGW.
+   - If you put EB instances in private subnets, you usually need NAT (or VPC endpoints) for updates/package access/SSM.
+
+   2.6 VPC Endpoints for SSM (important for private/no-NAT admin access)
+   - [CONFIRMED ISSUE CONTEXT] SSM session failed with "TargetNotConnected" until SSM connectivity was fixed.
+   - [RECOMMENDED/REFERENCE] If EB instance has no internet/NAT path, create Interface VPC Endpoints:
+       - com.amazonaws.eu-south-1.ssm
+       - com.amazonaws.eu-south-1.ssmmessages
+       - com.amazonaws.eu-south-1.ec2messages
+     Place them in the same VPC/subnets reachable by the instance.
+   - [RECOMMENDED/REFERENCE] Endpoint SG inbound: allow TCP 443 from the EB instance security group.
+   - [RECOMMENDED/REFERENCE] EB instance SG outbound: allow TCP 443 to endpoints (or all outbound).
+
+3) Security Groups (critical)
+   3.1 EB/App security group (example: sg-eb-app)
+   - [RECOMMENDED/REFERENCE] Inbound rules (single-instance EB, no load balancer, app on port 5002):
+       - TCP 5002 from 0.0.0.0/0 (or your IP only, for tighter security during testing)
+       - (Optional) TCP 80 from 0.0.0.0/0 if reverse proxy/listener is configured on 80
+   - [RECOMMENDED/REFERENCE] Outbound rules:
+       - TCP 5432 to sg-rds-postgres (minimum)
+       - HTTPS 443 to internet / SSM VPC endpoints (for SSM, updates, AWS APIs)
+       - (simple lab setup) all outbound allowed
+
+   3.2 RDS security group (example: sg-rds-postgres)
+   - [CONFIRMED] RDS is private/not exposed.
+   - [CONFIRMED] RDS port: 5432.
+   - [RECOMMENDED/REFERENCE] Inbound rule:
+       - Type: PostgreSQL
+       - Port: 5432
+       - Source: sg-eb-app  (NOT 0.0.0.0/0)
+   - [RECOMMENDED/REFERENCE] No public inbound rule.
+   - [RECOMMENDED/REFERENCE] Outbound: default/all outbound is fine.
+
+   3.3 Why this matters
+   - EB app must reach RDS privately on 5432.
+   - Your laptop should NOT reach RDS directly when RDS is private.
+   - Admin access from laptop is done via SSM tunnel through an EC2 instance inside the VPC.
+
+4) RDS PostgreSQL configuration (low-cost, private)
+   4.1 Confirmed project values
+   - [CONFIRMED] DB identifier: springboot-postgres-db
+   - [CONFIRMED] Engine: PostgreSQL (RDS)
+   - [CONFIRMED] Endpoint: springboot-postgres-db.cjuam0as08no.eu-south-1.rds.amazonaws.com
+   - [CONFIRMED] Port: 5432
+   - [CONFIRMED] DB name: springboot
+   - [CONFIRMED] RDS is in a private subnet / not publicly exposed.
+
+   4.2 Recommended/reference console settings (low cost, aligned with guide)
+   - Engine options:
+     - Engine type: PostgreSQL
+     - Version: PostgreSQL 16.x (compatible with local docker image postgres:16)
+   - Templates:
+     - Free tier (if eligible) or Dev/Test
+   - Availability and durability:
+     - Single DB instance (NOT Multi-AZ) for low cost
+   - Settings:
+     - DB instance identifier: springboot-postgres-db
+     - Master username: <rds_master_user> (example: postgres or springboot_admin; choose one and be consistent)
+     - Master password: <strong-password> (store securely; never commit)
+   - Instance configuration:
+     - Burstable classes: db.t3.micro or db.t4g.micro (low cost)
+   - Storage:
+     - gp3, 20 GB (minimum/small)
+     - Storage autoscaling: disabled (cost control) unless needed
+   - Connectivity:
+     - Compute resource: don't connect automatically (manual SG control is clearer for learning)
+     - VPC: taskflow-vpc
+     - DB subnet group: taskflow-rds-subnet-group (private-a + private-b)
+     - Public access: NO
+     - VPC security group: sg-rds-postgres
+     - Availability Zone: no preference (or eu-south-1a)
+     - Port: 5432
+   - Database authentication:
+     - Password authentication
+   - Monitoring / extras (cost-saving choices):
+     - Performance Insights: disable (optional)
+     - Enhanced monitoring: disable (optional)
+     - Auto minor version upgrade: optional
+   - Additional configuration:
+     - Initial database name: springboot (important; app URL points to /springboot)
+     - Backups: keep minimal as needed for lab
+
+   4.3 DB subnet group (required)
+   - [RECOMMENDED/REFERENCE] Name: taskflow-rds-subnet-group
+   - VPC: taskflow-vpc
+   - Subnets: taskflow-private-a (eu-south-1a) + taskflow-private-b (eu-south-1b)
+
+   4.4 App-to-RDS connection values (env vars)
+   - [CONFIRMED names used by app]
+     SPRING_DATASOURCE_URL=jdbc:postgresql://<rds-endpoint>:5432/<db-name>
+     SPRING_DATASOURCE_USERNAME=<db-user>
+     SPRING_DATASOURCE_PASSWORD=<db-password>
+   - [CONFIRMED final working URL format]
+     jdbc:postgresql://springboot-postgres-db.cjuam0as08no.eu-south-1.rds.amazonaws.com:5432/springboot
+   - [CONFIRMED bug]
+     A wrong URL ending with /postgres caused: relation "springboot.projects" does not exist
+     (because app connected to the wrong database name).
+
+5) Elastic Beanstalk configuration (single instance, custom VPC)
+   5.1 Confirmed project values
+   - [CONFIRMED] Application name: springboot-app
+   - [CONFIRMED] Environment name: springboot-dev-env
+   - [CONFIRMED] Region: eu-south-1
+   - [CONFIRMED] App port: 5002 (Spring default configured as ${PORT:5002})
+   - [CONFIRMED] Health/smoke endpoint: GET /hello
+   - [CONFIRMED] EB environment URL (from project notes): http://springboot-dev-env.eba-ibj9mthq.eu-south-1.elasticbeanstalk.com/hello
+   - [CONFIRMED] EC2 instance observed: i-08f0052350e2a9c93 (private IP 10.20.1.210)
+
+   5.2 Recommended/reference console settings (aligned with guide)
+   - Create application:
+     - Application name: springboot-app
+   - Create environment:
+     - Environment tier: Web server environment
+     - Environment name: springboot-dev-env
+     - Domain: (auto or custom prefix)
+     - Platform: Managed platform
+     - Platform branch: Java (Corretto/Amazon Linux 2023 Java platform compatible with Java 21)
+     - Platform version: recommended/latest available
+     - Application code: sample app first, then deploy via GitHub Actions
+   - Presets / capacity:
+     - Single instance (NOT load balanced)  [matches guide]
+   - Service access:
+     - Use/create EB service role
+     - EC2 instance profile: aws-elasticbeanstalk-ec2-role (or custom) with required policies
+   - Networking (custom VPC):
+     - VPC: taskflow-vpc
+     - Instance subnets: taskflow-public-a (or private subnet only if NAT/endpoints are configured)
+     - Public IP address: ENABLED if instance is in public subnet and no load balancer
+     - (No ALB subnets needed for single-instance/no-LB setup)
+   - Instance:
+     - Instance type: t3.micro / t2.micro (low cost)
+     - Root volume: default small gp3
+     - EC2 security group: sg-eb-app
+   - Software / environment properties:
+     - PORT=5002
+     - SPRING_DATASOURCE_URL=jdbc:postgresql://springboot-postgres-db.cjuam0as08no.eu-south-1.rds.amazonaws.com:5432/springboot
+     - SPRING_DATASOURCE_USERNAME=<rds-user>
+     - SPRING_DATASOURCE_PASSWORD=<rds-password>
+     - SPRING_JPA_HIBERNATE_DDL_AUTO=validate (or none; do NOT use update/create in this project)
+   - Monitoring / updates:
+     - Basic monitoring is enough for lab
+   - Health:
+     - If configurable, health check path can be /hello
+
+   5.3 Why PORT=5002 matters
+   - [CONFIRMED] application.yaml sets server.port: ${PORT:5002}
+   - [CONFIRMED] comment in application.yaml says EB env config must match the port.
+   - If EB/nginx expects a different upstream port than the app listens on, you get 502/Bad Gateway.
+
+   5.4 Procfile / deployment package (what EB actually runs)
+   - [CONFIRMED] Workflow creates Procfile content:
+       web: java -jar application.jar
+   - [CONFIRMED] Workflow packages:
+       backend/target/*.jar (executable jar) -> eb-package/application.jar
+       eb-package/Procfile
+       zip -> deployment.zip
+
+6) GitHub Actions CI/CD configuration (actual)
+   6.1 Confirmed workflow settings (.github/workflows/ci-cd.yml)
+   - Trigger:
+     - push on branch env/svil
+     - workflow_dispatch (manual run)
+   - permissions:
+     - contents: read
+     - id-token: write (required for OIDC)
+   - env:
+     - AWS_REGION=eu-south-1
+     - EB_APPLICATION_NAME=springboot-app
+     - EB_ENVIRONMENT_NAME=springboot-dev-env
+   - Job 1 (CI - Build and Package):
+     - runs-on ubuntu-latest
+     - checkout (actions/checkout@v7)
+     - setup Java 21 Corretto (actions/setup-java@v6)
+     - build/test: mvn -B clean verify (in backend/)
+     - generate incremental version label:
+       v${GITHUB_RUN_NUMBER}-a${GITHUB_RUN_ATTEMPT}-${GITHUB_SHA}
+     - package deployment.zip (application.jar + Procfile)
+     - upload artifact (actions/upload-artifact@v7)
+   - Job 2 (CD - Deploy to AWS):
+     - needs: ci
+     - concurrency group: springboot-dev-env-deployment
+     - download artifact (actions/download-artifact@v8)
+     - configure AWS creds via OIDC (aws-actions/configure-aws-credentials@v6)
+       role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+     - deploy to EB (aws-actions/aws-elasticbeanstalk-deploy@v1)
+       create-application-if-not-exists: false
+       create-environment-if-not-exists: false
+       wait-for-deployment: true
+       wait-for-environment-recovery: true
+
+   6.2 GitHub repo secret
+   - [CONFIRMED] Secret name used: AWS_ROLE_TO_ASSUME
+   - Value: IAM Role ARN for GitHub OIDC deploy role.
+
+7) IAM / OIDC configuration (GitHub Actions -> AWS, no static keys)
+   7.1 Confirmed values
+   - [CONFIRMED] IAM role: arn:aws:iam::311141566085:role/springboot-github-deploy-role
+   - [CONFIRMED] OIDC audience: sts.amazonaws.com
+   - [CONFIRMED] GitHub subject context included repo and env/svil branch (trust policy must match actual `sub` claim).
+
+   7.2 Recommended/reference IAM setup
+   - IAM Identity Provider:
+     - Provider URL: https://token.actions.githubusercontent.com
+     - Audience: sts.amazonaws.com
+   - IAM Role (assumed by GitHub Actions):
+     - Trusted entity: Web identity / OIDC provider above
+     - Trust policy condition restricts:
+       - aud = sts.amazonaws.com
+       - sub matches repo/branch (least privilege)
+   - Example trust policy condition (adapt to exact claim pattern):
+     "Condition": {
+       "StringEquals": {
+         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com"
+       },
+       "StringLike": {
+         "token.actions.githubusercontent.com:sub": "repo:GiacomoVerdicchio/AWS_experimentations:*ref:refs/heads/env/svil"
+       }
+     }
+   - Permissions policy (minimum practical for EB deploy):
+     - Elastic Beanstalk deploy/update/describe actions for target app/env
+     - S3 access to EB deployment bucket (upload app versions)
+     - PassRole as required by EB/EC2 roles
+     - (Start with AWS managed EB deployment-oriented policies in lab, then tighten)
+
+   7.3 Important lesson (actual issue)
+   - OIDC failed when trust policy `sub` did not match the real GitHub claim.
+   - Fix was to update trust policy to match the real subject pattern for repo/branch.
+
+8) Local runtime configuration (parity with cloud)
+   8.1 application.yaml (confirmed)
+   - spring.config.import: optional:file:./credential.env[.properties]
+   - spring.datasource.* from env vars (SPRING_DATASOURCE_URL/USERNAME/PASSWORD)
+   - server.port: ${PORT:5002}
+   - JPA: ddl-auto default none (manual SQL schema), default_schema springboot
+
+   8.2 docker-compose.yml (confirmed)
+   - postgres:16
+   - container: springboot-postgres-local
+   - port 5432:5432
+   - env vars from credential.env (POSTGRES_DB/USER/PASSWORD)
+   - named volume postgres_data
+
+   8.3 credential.env (local only; sensitive)
+   - Must be KEY=VALUE format (no spaces around =, no YAML-style "KEY: value").
+   - Must contain matching DB credentials.
+   - Do not commit.

@@ -1,0 +1,107 @@
+name: Frontend CI-CD (Angular -> S3 + CloudFront)
+
+on:
+  push:
+    branches:
+      - 'env/svil'
+    paths:
+      - 'frontend/my-angular-project/**'
+      - '.github/workflows/frontend-ci-cd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-south-1
+  S3_BUCKET: ${{ secrets.FE_S3_BUCKET }}
+  CLOUDFRONT_DISTRIBUTION_ID: ${{ secrets.FE_CLOUDFRONT_DISTRIBUTION_ID }}
+
+jobs:
+
+  # ==========================================
+  # JOB 1: CONTINUOUS INTEGRATION
+  # ==========================================
+  ci:
+    name: CI - Build frontend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/my-angular-project/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend/my-angular-project
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend/my-angular-project
+        run: npm run build
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: frontend/my-angular-project/dist/my-angular-project/browser
+          if-no-files-found: error
+          retention-days: 7
+
+  # ==========================================
+  # JOB 2: CONTINUOUS DEPLOYMENT
+  # ==========================================
+  cd:
+    name: CD - Deploy frontend to S3/CloudFront
+    runs-on: ubuntu-latest
+    needs: ci
+
+    # Serialize deployments to the frontend environment
+    concurrency:
+      group: frontend-s3-cloudfront-deployment
+      cancel-in-progress: false
+
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: dist
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Upload hashed/static assets first (keep index.html for last)
+      - name: Sync static assets to S3
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws s3 sync dist "s3://${S3_BUCKET}" --delete --exclude "index.html"
+
+      # Ensure SPA entrypoint is not aggressively cached
+      - name: Upload index.html (no-cache)
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws s3 cp dist/index.html "s3://${S3_BUCKET}/index.html" \
+            --cache-control "no-cache,no-store,must-revalidate" \
+            --content-type "text/html"
+
+      - name: Invalidate CloudFront cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws cloudfront create-invalidation \
+            --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
+            --paths "/*"

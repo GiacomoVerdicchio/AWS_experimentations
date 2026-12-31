@@ -1,11 +1,12 @@
-
-name: Spring Boot CI-CD to AWS Elastic Beanstalk
+name: Backend CI-CD (Spring Boot -> Elastic Beanstalk)
 
 on:
   push:
     branches:
       - 'env/svil'
-
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci-cd.yml'
   workflow_dispatch:
 
 permissions:

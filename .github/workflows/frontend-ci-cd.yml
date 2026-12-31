@@ -103,5 +103,6 @@ jobs:
         run: |
           set -euo pipefail
           aws cloudfront create-invalidation \
+            --region us-east-1 \
             --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" \
             --paths "/*"

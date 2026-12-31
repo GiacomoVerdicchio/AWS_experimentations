@@ -11,6 +11,9 @@ AS IS
 -created all the bruno collection to query the BE
 -veirified both local and cloud endpoints
 -downloaded the aws session manager plugin to create private connection to the db
+-installed the aws cli (needed for the session manager) and logged in (also adding the right privilege to ec2)
+-open the tunnel, insert the new connection to dbeaver, run the script (after fixing the schema)
+
 
 TODO
 -add the authentication to the BE
